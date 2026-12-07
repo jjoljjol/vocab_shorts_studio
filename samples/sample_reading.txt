@@ -1,0 +1,19 @@
+지문형 문서 예시 — 도시의 회복력 (Urban resilience)
+
+도시는 기후 변화 속에서 계속 적응하고 있다. 아래 단어들은 이 지문에서 뽑아낸 핵심 어휘다.
+
+1. resilience (명) 회복력, 탄력성
+   The city's resilience surprised even its own planners.
+   (그 도시의 회복력은 기획자들조차 놀라게 했다.)
+2. vulnerable (형) 취약한, 상처받기 쉬운
+   Coastal neighborhoods are especially vulnerable to flooding.
+   (해안 지역은 홍수에 특히 취약하다.)
+3. infrastructure (명) 기반 시설, 사회 간접 자본
+   Aging infrastructure slows the response to disasters.
+   (노후화된 기반 시설은 재난 대응을 늦춘다.)
+4. allocate (동) 배분하다, 할당하다
+   The council will allocate more funds to drainage.
+   (시의회는 배수 시설에 더 많은 예산을 배분할 것이다.)
+5. incentive (명) 장려책, 유인
+   Tax incentives encouraged owners to retrofit buildings.
+   (세제 혜택은 건물주들의 개보수를 장려했다.)
