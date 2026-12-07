@@ -1,6 +1,9 @@
-# Vocab Shorts Studio 실행에 필요한 패키지
-# 설치:  python -m pip install -r requirements.txt
-pillow>=9.0.0
-numpy>=1.21.0
-imageio-ffmpeg>=0.4.9
-pymupdf>=1.23.0
+# Vocab Shorts Studio dependencies.
+# Install: python -m pip install -r requirements.txt
+#
+# Upper bounds keep a future major release from silently breaking
+# rendering. Verified 2026-12-07 with pillow 10.2.0 and numpy 1.26.4.
+pillow>=10.2,<11
+numpy>=1.26,<2
+imageio-ffmpeg>=0.4.9,<1
+pymupdf>=1.23,<3
