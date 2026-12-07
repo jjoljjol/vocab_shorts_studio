@@ -354,6 +354,9 @@
     <div class="progress" id="progress">
       <div class="meta"><span id="progMsg">준비 중…</span><span id="progPct">0%</span></div>
       <div class="bar"><i id="progBar"></i></div>
+      <div class="row-actions" style="margin-top:10px">
+        <button class="btn ghost sm" id="cancelBtn">✕ 렌더링 취소</button>
+      </div>
     </div>
 
     <div class="result" id="result">
@@ -696,11 +699,29 @@ $("#renderBtn").addEventListener("click", async () => {
       return j;
     });
     state.jobId = res.job_id;
+    $("#cancelBtn").disabled = false;
     poll(res.job_id);
   } catch (e) {
     $("#renderBtn").disabled = false;
     toast("영상을 시작하지 못했습니다: " + e.message, true);
+    $("#cancelBtn").disabled = true;
     setProgress(0, "실패");
+  }
+});
+
+$("#cancelBtn").addEventListener("click", async () => {
+  if (!state.jobId) return;
+  const btn = $("#cancelBtn");
+  btn.disabled = true;
+  try {
+    await fetch("/api/cancel", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_id: state.jobId })
+    });
+    // The poll loop picks up state "cancelled" and resets the UI.
+  } catch (e) {
+    btn.disabled = false;
+    toast("취소 요청에 실패했습니다: " + e.message, true);
   }
 });
 
@@ -719,6 +740,7 @@ function poll(jobId) {
       setProgress(j.progress || 0, j.message || "");
       if (j.state === "done") {
         clearInterval(state.pollTimer);
+        $("#cancelBtn").disabled = true;
         setProgress(1, "완료!");
         showResult(j);
         $("#renderBtn").disabled = false;
@@ -726,9 +748,16 @@ function poll(jobId) {
       } else if (j.state === "error") {
         clearInterval(state.pollTimer);
         $("#renderBtn").disabled = false;
+        $("#cancelBtn").disabled = true;
         $("#progMsg").textContent = "오류";
         $("#renderNotes").appendChild(note("렌더링 실패: " + (j.error || j.message), "bad"));
         toast("렌더링에 실패했습니다.", true);
+      } else if (j.state === "cancelled") {
+        clearInterval(state.pollTimer);
+        $("#renderBtn").disabled = false;
+        $("#cancelBtn").disabled = true;
+        setProgress(0, "취소했습니다.");
+        toast("렌더링을 취소했습니다.");
       }
     } catch (e) {
       clearInterval(state.pollTimer);
