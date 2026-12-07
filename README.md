@@ -109,6 +109,14 @@ vocab-shorts-studio/
 - **Zero words found** — check that the document pairs each word with a meaning, or turn on AI extraction.
 - **Port already in use** — pick another one: `python server.py --port 9000`.
 
+## Development
+
+```bash
+python -m unittest discover -s tests -v   # parser tests (samples/ are fixtures)
+```
+
+CI runs the same tests on Python 3.11 and 3.12 for every push and pull request.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
