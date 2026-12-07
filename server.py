@@ -65,6 +65,10 @@ ALLOWED_EXT = {".pdf", ".txt", ".csv", ".tsv", ".md", ".markdown", ".text"}
 
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
+# Running renderers, keyed by job_id. _cancel uses this to stop the render
+# loop (ShortsRenderer.cancelled). Kept out of JOBS because _status sends
+# the job dict as JSON, and a renderer object is not JSON-serialisable.
+ACTIVE_RENDERERS: dict[str, object] = {}
 
 
 # --------------------------------------------------------------------------- 유틸
@@ -141,26 +145,61 @@ def _cleanup_outputs():
 
 
 # --------------------------------------------------------------------------- 렌더 작업
+def _discard_output(path: str):
+    """Remove a partial/interrupted render output, if one exists."""
+    try:
+        if path and os.path.exists(path):
+            os.remove(path)
+    except OSError:
+        pass
+
+
 def _run_job(job_id: str, words, idioms, settings):
     job = JOBS[job_id]
-    try:
+    out_path = os.path.join(OUTPUT_DIR, f"{job_id}.mp4")
+    renderer = None
+    with JOBS_LOCK:
+        # Cancelled while queued (before this thread started): never render.
+        # The check and the transition to "rendering" are atomic, so a
+        # cancel landing here cannot be overwritten by this update.
+        if job.get("state") == "cancelled":
+            job.update(message="취소했습니다.", finished=time.time())
+            return
         job.update(state="rendering", message="준비 중", progress=0.01, started=time.time())
+    try:
         renderer = video_renderer.ShortsRenderer(words, idioms, settings)
+        with JOBS_LOCK:
+            ACTIVE_RENDERERS[job_id] = renderer
+        # A cancel that landed before registration is caught here.
+        if job.get("state") == "cancelled":
+            renderer.cancelled = True
         job["duration"] = round(renderer.duration(), 2)
         job["frames"] = renderer.total_frames
-        out_path = os.path.join(OUTPUT_DIR, f"{job_id}.mp4")
 
         def progress(r, msg):
             job["progress"] = round(float(r), 4)
             job["message"] = msg
 
         info = renderer.render(out_path, progress=progress)
-        job.update(state="done", progress=1.0, message="완료", file=out_path,
-                   size=info.get("size", 0), duration=info.get("duration", job.get("duration")),
-                   finished=time.time())
+        if job.get("state") == "cancelled":
+            # Cancel arrived just as the render finished: never report done.
+            _discard_output(out_path)
+            job.update(message="취소했습니다.", finished=time.time())
+        else:
+            job.update(state="done", progress=1.0, message="완료", file=out_path,
+                       size=info.get("size", 0), duration=info.get("duration", job.get("duration")),
+                       finished=time.time())
     except Exception as e:
-        job.update(state="error", message=str(e), error=str(e), finished=time.time())
-        traceback.print_exc()
+        if job.get("state") == "cancelled" or (renderer is not None and renderer.cancelled):
+            # User cancel: ShortsRenderer raises once its loop sees the flag.
+            _discard_output(out_path)
+            job.update(state="cancelled", message="취소했습니다.", finished=time.time())
+        else:
+            job.update(state="error", message=str(e), error=str(e), finished=time.time())
+            traceback.print_exc()
+    finally:
+        with JOBS_LOCK:
+            ACTIVE_RENDERERS.pop(job_id, None)
 
 
 # --------------------------------------------------------------------------- 핸들러
@@ -450,9 +489,25 @@ class Handler(BaseHTTPRequestHandler):
         job = JOBS.get(job_id)
         if not job:
             return _fail(self, "작업을 찾을 수 없습니다.", 404)
-        job["state"] = "cancelled"
-        job["message"] = "취소했습니다."
-        _send_json(self, {"ok": True})
+        renderer = None
+        with JOBS_LOCK:
+            # Flip the state and grab the renderer atomically, so the flip
+            # cannot slip in between _run_job's queued check and its
+            # transition to "rendering".
+            if job.get("state") in ("done", "error", "cancelled"):
+                final = job.get("state")
+            else:
+                job["state"] = "cancelled"
+                job["message"] = "취소했습니다."
+                renderer = ACTIVE_RENDERERS.get(job_id)
+                final = "cancelled"
+        if final != "cancelled":
+            # Already finished: nothing to stop. Report the final state.
+            return _send_json(self, {"ok": True, "state": final})
+        if renderer is not None:
+            # This is what actually stops the render loop / ffmpeg feed.
+            renderer.cancelled = True
+        _send_json(self, {"ok": True, "state": "cancelled"})
 
     def _status(self, job_id: str):
         job = JOBS.get(job_id)
