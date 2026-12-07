@@ -114,14 +114,18 @@ def _openai(text: str, api_key: str, model: str, n_words: int, n_idioms: int) ->
 
 def _gemini(text: str, api_key: str, model: str, n_words: int, n_idioms: int) -> dict:
     model = model or "gemini-2.0-flash"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    # Keep the key out of the URL: a query string can end up in server
+    # logs and proxies, while a header does not. The model name goes in
+    # the path, so strip anything that could break out of that segment.
+    model = re.sub(r"[^A-Za-z0-9_.-]+", "", model)
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     payload = {
         "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
         "contents": [{"role": "user", "parts": [
             {"text": USER_TEMPLATE.format(text=text, n_words=n_words, n_idioms=n_idioms)}]}],
         "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
     }
-    res = _post_json(url, payload, {})
+    res = _post_json(url, payload, {"x-goog-api-key": api_key})
     content = res["candidates"][0]["content"]["parts"][0]["text"]
     obj = _extract_json_block(content)
     if not obj:
