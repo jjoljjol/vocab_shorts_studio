@@ -266,7 +266,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/sample":
                 return self._sample(body)
             if path == "/api/cancel":
-                data = json.loads(body or b"{}")
+                try:
+                    data = json.loads(body or b"{}")
+                except Exception:
+                    return _fail(self, "요청 JSON을 읽지 못했습니다.")
+                if not isinstance(data, dict):
+                    return _fail(self, "요청 JSON을 읽지 못했습니다.")
                 return self._cancel(data.get("job_id", ""))
             return _fail(self, "없는 경로입니다: " + path, 404)
         except BrokenPipeError:

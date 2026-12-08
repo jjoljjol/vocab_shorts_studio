@@ -40,6 +40,11 @@ MUTED = (156, 168, 198)
 DIM = (110, 123, 155)
 TRACK = (255, 255, 255, 28)
 
+# 진행 바 최소 치수: 둥근 사각형 반경 6(높이 12)이 유효하려면 폭이 12 이상이어야
+# 하고, 화면에서 보이도록 2px 여유를 둔다.
+MIN_FILL_W = 14
+MIN_SEG_W = 12
+
 # ---------------------------------------------------------------- 폰트 자동 탐색
 
 _KR_CANDIDATES = [
@@ -621,23 +626,27 @@ class ShortsRenderer:
 
     def progress_track(self, img, segs=0):
         d = D(img)
-        if segs:
-            n = segs
-            x0, x1 = 140, 940
-            gap = 10
-            sw = (x1 - x0 - gap * (n - 1)) / n
+        # 칸 수가 너무 많으면(구간 폭이 MIN_SEG_W 미만) 칸을 그리면 폭이 0 이하로
+        # 뒤집혀 rounded_rectangle 이 ValueError 로 죽는다. 그때는 통짜 트랙으로 대체한다.
+        n = int(segs or 0)
+        gap = 10
+        sw = (800 - gap * (n - 1)) / n if n else 0
+        if n > 1 and sw >= MIN_SEG_W:
             for k in range(n):
-                a = x0 + k * (sw + gap)
+                a = 140 + k * (sw + gap)
                 d.rounded_rectangle((a, 300, a + sw, 312), 6, fill=TRACK)
         else:
             d.rounded_rectangle((140, 300, 940, 312), 6, fill=TRACK)
+        return max(0.0, sw)
 
     def progress_fill(self, img, frac, color):
         if frac <= 0:
             return
         x1 = 140 + 800 * min(1.0, frac)
-        if x1 - 140 < 8:
-            x1 = 148
+        # 반경 6 짧은 변(높이 12) 기준 최소 폭 14px 를 보장한다: Pillow 버전이
+        # 둥근 사각형 반경 검증을 넣더라도(radius <= 폭/2) 죽지 않게 한다.
+        if x1 - 140 < MIN_FILL_W:
+            x1 = 140 + MIN_FILL_W
         D(img).rounded_rectangle((140, 300, x1, 312), 6, fill=A(color, 235))
 
     def timer_bar(self, img, frac, color, y=1506):
@@ -783,16 +792,14 @@ class ShortsRenderer:
         img = frame_base(accent=acc, tint=0.09)
         self.header(img, self.cfg["idiom_label"], f"{k + 1} / {len(self.idioms)}", acc, MUTED)
         n = len(self.idioms)
-        if n > 1:
-            self.progress_track(img, segs=n)
+        sw = self.progress_track(img, segs=n) if n > 1 else 0
+        if n > 1 and sw >= MIN_SEG_W:
             d = D(img)
             gap = 10
-            sw = (800 - gap * (n - 1)) / n
             for j in range(k + 1):
                 a = 140 + j * (sw + gap)
                 d.rounded_rectangle((a, 300, a + sw, 312), 6, fill=A(acc, 235))
         else:
-            self.progress_track(img)
             d = D(img)
             d.rounded_rectangle((140, 300, 940, 312), 6, fill=A(acc, 235))
 
